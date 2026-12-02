@@ -1,0 +1,7 @@
+{
+  "dockerManager": {
+    "enabled": true,
+    "terminalApp": "ghostty --hold",
+    "groupByCompose": true
+  }
+}

@@ -57,23 +57,24 @@ install_repo_packages() {
     git
     curl
     ca-certificates
-    docker
-    docker-buildx
-    docker-compose
+    dkms
     ghostty
     github-cli
+    go
+    hyprland
     hyprlock
-    postgresql
+    plymouth
     python
-    nvm
-    pnpm
-    bun
     uv
-    msedit
+    zed
   )
 
-  log "Updating the system and installing official repository packages"
+  log "Updating the system and installing core repository packages"
   sudo pacman -Syu --needed --noconfirm "${packages[@]}"
+
+  if pacman -Si brave-bin >/dev/null 2>&1; then
+    sudo pacman -S --needed --noconfirm brave-bin
+  fi
 }
 
 select_aur_helper() {
@@ -154,14 +155,61 @@ remove_valkey() {
 
 install_aur_packages() {
   local packages=(
-    visual-studio-code-bin
-    pgadmin4-desktop-bin
-    brave-bin
-    localsend-bin
+    zapfast-bin
   )
 
-  log "Installing packages available through ${AUR_HELPER}"
+  if ! pacman -Q brave-bin >/dev/null 2>&1; then
+    packages+=(brave-bin)
+  fi
+
+  log "Installing AUR packages through ${AUR_HELPER}"
   "$AUR_HELPER" -S --needed --noconfirm "${packages[@]}"
+}
+
+install_agy_cli() {
+  if command -v agy >/dev/null 2>&1 || [[ -x "$HOME/.local/bin/agy" ]]; then
+    log "Antigravity CLI (agy) is already installed."
+    return
+  fi
+
+  log "Installing Antigravity CLI (agy)"
+  if ! curl -fsSL https://antigravity.google/install.sh | bash; then
+    warn "Could not install Antigravity CLI automatically; install agy manually."
+  fi
+}
+
+install_vscode() {
+  log "Installing optional Microsoft Visual Studio Code"
+  "$AUR_HELPER" -S --needed --noconfirm visual-studio-code-bin
+}
+
+configure_browser_and_terminal() {
+  log "Configuring Brave as default browser (with global Chrome paths) and Ghostty as default terminal"
+
+  local env_dir="${HOME}/.config/environment.d"
+  mkdir -p "$env_dir"
+  cat >"${env_dir}/95-browser-terminal.conf" <<'EOF'
+BROWSER=/usr/bin/brave
+CHROME_EXECUTABLE=/usr/bin/brave
+PUPPETEER_EXECUTABLE_PATH=/usr/bin/brave
+TERMINAL=ghostty
+EOF
+
+  for key in BROWSER CHROME_EXECUTABLE PUPPETEER_EXECUTABLE_PATH; do
+    if ! grep -q "^${key}=" /etc/environment 2>/dev/null; then
+      printf '%s=/usr/bin/brave\n' "$key" | sudo tee -a /etc/environment >/dev/null
+    fi
+  done
+
+  if [[ ! -e /usr/local/bin/google-chrome || -L /usr/local/bin/google-chrome ]]; then
+    sudo ln -sf /usr/bin/brave /usr/local/bin/google-chrome
+  fi
+
+  if command -v xdg-settings >/dev/null 2>&1 && [[ -f /usr/share/applications/brave-browser.desktop ]]; then
+    xdg-settings set default-web-browser brave-browser.desktop 2>/dev/null || true
+  fi
+
+  printf '%s\n' 'com.mitchellh.ghostty.desktop' >"${HOME}/.config/xdg-terminals.list"
 }
 
 configure_docker() {
@@ -301,6 +349,10 @@ deploy_dotfiles() {
     chmod +x "$HOME"/.config/niri/scripts/*
   fi
 
+  if [[ -d "$HOME/.config/dms" ]]; then
+    ln -sfn "$HOME/.config/dms" "$HOME/.config/DankMaterialShell"
+  fi
+
   # Replace hardcoded home paths /home/vishvaa with current $HOME in the copied configs and shell scripts
   log "Updating hardcoded path references to current user's home"
   find "$HOME/.config" -type f -not -path '*/.*' -exec sed -i "s|/home/vishvaa|$HOME|g" {} + 2>/dev/null || true
@@ -369,13 +421,25 @@ remove_display_managers() {
 configure_hypr_login() {
   log "Configuring hypr-login style TTY autologin for Niri with hyprlock"
 
-  log "Copying hyprlock configuration..."
+  log "Copying hyprland and hyprlock configurations..."
   local hypr_src_dir="${SCRIPT_DIR}/dotfiles/.config/hypr"
   local hypr_dest_dir="$HOME/.config/hypr"
   mkdir -p "$hypr_dest_dir"
-  if [[ -f "$hypr_src_dir/hyprlock.conf" ]]; then
-    cp -f "$hypr_src_dir/hyprlock.conf" "$hypr_dest_dir/hyprlock.conf"
+  for hypr_file in hyprland.conf hyprland.lua hyprlock.conf lock_avatar_square.png; do
+    if [[ -f "$hypr_src_dir/$hypr_file" ]]; then
+      cp -f "$hypr_src_dir/$hypr_file" "$hypr_dest_dir/$hypr_file"
+    fi
+  done
+  for hypr_subdir in dms scripts; do
+    if [[ -d "$hypr_src_dir/$hypr_subdir" ]]; then
+      rm -rf "$hypr_dest_dir/$hypr_subdir"
+      cp -rP "$hypr_src_dir/$hypr_subdir" "$hypr_dest_dir/$hypr_subdir"
+    fi
+  done
+  if [[ -d "$hypr_dest_dir/scripts" ]]; then
+    chmod +x "$hypr_dest_dir"/scripts/*
   fi
+  find "$hypr_dest_dir" -type f -exec sed -i "s|/home/vishvaa|$HOME|g" {} + 2>/dev/null || true
 
   log "Creating lock screen avatar and wallpaper symlinks..."
   rm -f "$hypr_dest_dir/lock_avatar.png"
@@ -412,47 +476,117 @@ EOF
   configure_niri_hyprlock_startup
 }
 
+configure_bluetooth_fix() {
+  local bt_installer="${SCRIPT_DIR}/system/bluetooth/install-btusb-fix.sh"
+  if [[ -x "$bt_installer" ]]; then
+    log "Installing patched btusb DKMS driver and modprobe options"
+    "$bt_installer"
+  fi
+}
+
+configure_plymouth() {
+  local theme="${1:-spiderman}"
+  local plymouth_tar="${SCRIPT_DIR}/system/plymouth/${theme}-plymouth.tar.gz"
+  local plymouth_alt_tar="${SCRIPT_DIR}/system/plymouth/${theme}.tar.gz"
+  local plymouth_conf="${SCRIPT_DIR}/system/plymouth/plymouthd.conf"
+  local themes_dir="/usr/share/plymouth/themes"
+
+  if [[ -f "$plymouth_tar" ]]; then
+    log "Installing ${theme} Plymouth theme from archive"
+    sudo mkdir -p "$themes_dir"
+    sudo tar -xzf "$plymouth_tar" -C "$themes_dir"
+  elif [[ -f "$plymouth_alt_tar" ]]; then
+    log "Installing ${theme} Plymouth theme from archive"
+    sudo mkdir -p "$themes_dir"
+    sudo tar -xzf "$plymouth_alt_tar" -C "$themes_dir"
+  fi
+
+  if [[ "$theme" == "spiderman" && -f "$plymouth_conf" ]]; then
+    sudo install -Dm644 "$plymouth_conf" /etc/plymouth/plymouthd.conf
+  fi
+
+  if command -v plymouth-set-default-theme >/dev/null && [[ -d "${themes_dir}/${theme}" ]]; then
+    log "Setting ${theme} as default Plymouth theme and rebuilding initramfs"
+    sudo plymouth-set-default-theme -R "$theme" || warn "plymouth-set-default-theme failed; verify initramfs manually."
+  else
+    warn "Plymouth theme '${theme}' not found in ${themes_dir}."
+  fi
+}
+
 print_summary() {
   cat <<EOF
 
 Setup complete.
 
 Installed:
-  - Visual Studio Code (Microsoft build) and Antigravity IDE
-  - Docker Engine, Buildx, and Compose
-  - Ghostty terminal
-  - Redis and redis-cli
-  - PostgreSQL and pgAdmin 4 Desktop
-  - GitHub CLI, hyprlock, and Microsoft Edit
-  - Python, uv, Node.js through NVM, pnpm, and Bun, with Node.js available in Fish
-  - Brave Browser and LocalSend
+  - Python, uv, and Go
+  - Zed IDE, Antigravity IDE, and Antigravity CLI (agy)
+  - Brave Browser (default browser + global Chrome paths)
+  - Ghostty (default terminal)
+  - ZapFast (WhatsApp client)
+  - Hyprland, hyprlock, Plymouth, DKMS, and GitHub CLI
 
 Configured:
-  - User configuration dotfiles deployed and path references adjusted
+  - User configuration dotfiles deployed (including Hyprland, hyprlock, and dms)
+  - Brave set as default browser and Chrome executable (/usr/local/bin/google-chrome)
+  - Ghostty set as default terminal (TERMINAL=ghostty + xdg-terminals.list)
   - Conflicting display managers removed (if present)
-  - hypr-login style Niri setup completed (TTY autologin active on tty1)
+  - hypr-login style TTY1 autologin setup completed
 
-Log out and back in before using Docker without sudo.
 Authenticate GitHub CLI with: gh auth login
 EOF
 }
 
 main() {
+  if [[ "${1:-}" == "--only" ]]; then
+    local target="${2:-}"
+    case "$target" in
+      dotfiles)
+        deploy_dotfiles
+        ;;
+      hyprlock)
+        remove_display_managers
+        configure_hypr_login
+        ;;
+      plymouth)
+        configure_plymouth "${3:-spiderman}"
+        ;;
+      core | devstack)
+        select_aur_helper
+        sudo -v
+        install_repo_packages
+        install_aur_helper
+        install_aur_git_package antigravity-ide
+        install_aur_packages
+        install_agy_cli
+        configure_browser_and_terminal
+        ;;
+      vscode)
+        select_aur_helper
+        sudo -v
+        install_aur_helper
+        install_vscode
+        ;;
+      *)
+        die "Unknown --only target: ${target}"
+        ;;
+    esac
+    return
+  fi
+
   select_aur_helper
   sudo -v
   install_repo_packages
   install_aur_helper
-  remove_valkey
   install_aur_git_package antigravity-ide
-  install_aur_git_package redis
   install_aur_packages
-  configure_docker
-  configure_postgresql
-  configure_redis
-  configure_nvm_and_node
+  install_agy_cli
   deploy_dotfiles
+  configure_browser_and_terminal
   remove_display_managers
   configure_hypr_login
+  configure_bluetooth_fix
+  configure_plymouth
   print_summary
 }
 

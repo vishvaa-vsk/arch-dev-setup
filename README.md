@@ -5,7 +5,26 @@ installations.
 
 ## Install
 
-Run the script as your normal user:
+### Quick Start (Bare Arch Terminal)
+
+Run this single command on a fresh Arch / CachyOS install (installs `git`/`curl`
+if missing, clones the repo, fetches the latest release TUI binary, and launches it):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/vishvaa-vsk/arch-dev-setup/main/install.sh | bash
+```
+
+### Interactive TUI (Local)
+
+Build and launch the lightweight Go TUI (zero external Go dependencies):
+
+```bash
+cd ~/arch-dev-setup
+go build -C tui -ldflags="-s -w" -o ../arch-setup .
+./arch-setup
+```
+
+Or run the full script directly as your normal user:
 
 ```bash
 cd ~/arch-dev-setup
@@ -23,19 +42,16 @@ builds it with `makepkg`, and installs it before processing other AUR packages.
 
 Official repositories:
 
-- Docker Engine, Buildx, Compose, Ghostty, GitHub CLI, hyprlock, PostgreSQL,
-  Python, NVM, pnpm, Bun, uv, and Microsoft Edit (`msedit`)
+- Python, `uv`, Go, Zed IDE, Ghostty, GitHub CLI, Hyprland, `hyprlock`,
+  Plymouth, DKMS, and `base-devel`
 
-AUR:
+AUR / CachyOS:
 
-- [Antigravity](https://aur.archlinux.org/antigravity.git), built directly from
-  its AUR Git repository
-- [Visual Studio Code](https://aur.archlinux.org/packages/visual-studio-code-bin)
-- [Redis](https://aur.archlinux.org/redis.git), built directly from its AUR Git
-  repository because it may be absent from AUR helper search results
-- [pgAdmin 4 Desktop](https://aur.archlinux.org/packages/pgadmin4-desktop)
-- [Brave Browser](https://aur.archlinux.org/packages/brave-bin)
-- [LocalSend](https://aur.archlinux.org/packages/localsend-bin)
+- [Antigravity IDE](https://aur.archlinux.org/antigravity-ide.git) + Antigravity CLI (`agy`)
+- [Brave Browser](https://aur.archlinux.org/packages/brave-bin) (configured as
+  default browser + global Chrome paths for Antigravity IDE)
+- [ZapFast](https://aur.archlinux.org/packages/zapfast-bin) (WhatsApp client)
+- Optional: [Visual Studio Code](https://aur.archlinux.org/packages/visual-studio-code-bin)
 
 On CachyOS, packages such as Brave may come from a configured CachyOS
 repository instead of being built from AUR.
@@ -59,3 +75,26 @@ repository instead of being built from AUR.
 - The TTY autologin setup starts Niri on tty1/tty2 and configures Niri to launch
   hyprlock as the login-style lock screen. Existing Niri config is backed up to
   `~/.config/niri/config.kdl.before-hyprlogin` before the startup line is added.
+
+## Backed-up Customizations
+
+- **Bluetooth driver fix** (`system/bluetooth/`): Patched `btusb` DKMS module
+  (`btusb-patched-1.0`) and `/etc/modprobe.d/bluetooth-usb.conf`. Can also be
+  applied standalone anytime via `./system/bluetooth/install-btusb-fix.sh`.
+- **Dux Shell (`dux-shell` / `dms`)**: Settings, monitor layout, plugins, and
+  `zen.css` under `dotfiles/.config/dms/`.
+- **Hyprland & Hyprlock**: `hyprland.conf`, `hyprland.lua`, `hyprlock.conf`,
+  DMS-generated binds/colors/layout/windowrules (`dotfiles/.config/hypr/dms/`),
+  and helper scripts (`dotfiles/.config/hypr/scripts/`).
+- **Plymouth theme**: `system/plymouth/spiderman-plymouth.tar.gz` and
+  `system/plymouth/plymouthd.conf`.
+- **rEFInd dual-boot (`system/refind/configure-refind.sh`)**: Enables Windows
+  Boot Manager scanning and sets empty `showtools` to hide extra tool buttons
+  in `refind.conf`.
+- **Packet Quick Share (`system/quickshare/setup-quickshare.sh`)**: Installs
+  `packet` (AUR), enables `avahi-daemon`, `bluetooth`, and `ufw` (mDNS
+  `5353/udp` + static port `9300/tcp`), creates `~/.config/autostart/Packet.desktop`,
+  and adds `Send via Packet` (`packet %F`) to Thunar right-click actions
+  (`~/.config/Thunar/uca.xml`).
+- **Dux Shell installer**: Launched directly from the TUI via
+  `curl -fsSL https://install.duxlabs.dev | sh`.
