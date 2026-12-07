@@ -27,11 +27,8 @@ hl.monitor({
 -------------------
 
 hl.on("hyprland.start", function()
-    hl.exec_cmd("hyprlock")
-    hl.exec_cmd("dbus-update-activation-environment --systemd --all")
-    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
-    hl.exec_cmd("systemctl --user start hyprpolkitagent")
-    hl.exec_cmd("systemctl --user start hyprland-session.target")
+    hl.exec_cmd("/home/vishvaa/.config/hypr/scripts/maclock.sh")
+    hl.exec_cmd("dbus-update-activation-environment --systemd --all && systemctl --user start hyprland-session.target dms.service")
 end)
 
 
@@ -131,7 +128,7 @@ hl.bind(mainMod .. " + E",           hl.dsp.exec_cmd("thunar"))
 
 -- Shutdown / lock
 hl.bind("CTRL + SHIFT + ESCAPE",     hl.dsp.exec_cmd("systemctl poweroff"))
-hl.bind("ALT + SHIFT + L",           hl.dsp.exec_cmd("dms ipc call lock lock"))
+hl.bind("ALT + SHIFT + L",           hl.dsp.exec_cmd("/home/vishvaa/.config/hypr/scripts/maclock.sh"))
 hl.bind(mainMod .. " + SHIFT + E",   hl.dsp.exit())
 hl.bind("CTRL + ALT + Delete",       hl.dsp.exec_cmd("dms ipc call processlist focusOrToggle"))
 

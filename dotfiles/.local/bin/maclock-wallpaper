@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CUSTOM_FILE="${HOME}/.config/quickshell/maclock/wallpaper"
+AUTO_FILE="${HOME}/.config/quickshell/maclock/auto_interval"
+SYMLINK_PATH="${HOME}/.config/hypr/lock_wallpaper.png"
+WALLPAPERS_DIR="${HOME}/Pictures/Wallpapers"
+
+usage() {
+    cat <<EOF
+Usage:
+  maclock-wallpaper <image-path>       Set custom lockscreen wallpaper
+  maclock-wallpaper --random           Pick a random wallpaper from ${WALLPAPERS_DIR}
+  maclock-wallpaper --auto [MIN|off]   Set/show random cycle interval in minutes (default: 30)
+  maclock-wallpaper --reset            Turn off auto-cycle and sync with desktop (DMS)
+  maclock-wallpaper --list             List wallpapers in ${WALLPAPERS_DIR}
+  maclock-wallpaper --current          Print current lockscreen wallpaper
+EOF
+}
+
+if [[ $# -eq 0 ]]; then
+    usage
+    exit 0
+fi
+
+case "$1" in
+    -h|--help)
+        usage
+        ;;
+    --current)
+        if [[ -r "$CUSTOM_FILE" ]]; then
+            cat "$CUSTOM_FILE"
+        elif [[ -L "$SYMLINK_PATH" ]]; then
+            readlink -f "$SYMLINK_PATH"
+        else
+            echo "Default desktop wallpaper (DMS)"
+        fi
+        ;;
+    --list)
+        if [[ -d "$WALLPAPERS_DIR" ]]; then
+            find "$WALLPAPERS_DIR" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) | sort
+        else
+            echo "No wallpapers directory at ${WALLPAPERS_DIR}" >&2
+            exit 1
+        fi
+        ;;
+    --random)
+        if quickshell ipc -c maclock call lock nextRandomWallpaper >/dev/null 2>&1; then
+            sleep 0.2
+            echo "Random lockscreen wallpaper: $(cat "$CUSTOM_FILE" 2>/dev/null || echo 'updated')"
+        else
+            if [[ ! -d "$WALLPAPERS_DIR" ]]; then
+                echo "No wallpapers directory at ${WALLPAPERS_DIR}" >&2
+                exit 1
+            fi
+            PICK="$(find "$WALLPAPERS_DIR" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) | shuf -n 1)"
+            if [[ -z "$PICK" ]]; then
+                echo "No wallpapers found in ${WALLPAPERS_DIR}" >&2
+                exit 1
+            fi
+            mkdir -p "$(dirname "$CUSTOM_FILE")" "$(dirname "$SYMLINK_PATH")"
+            printf '%s\n' "$PICK" > "$CUSTOM_FILE"
+            ln -sfn "$PICK" "$SYMLINK_PATH"
+            echo "Random lockscreen wallpaper: $PICK"
+        fi
+        ;;
+    --auto)
+        if [[ $# -lt 2 ]]; then
+            CUR="30"
+            [[ -r "$AUTO_FILE" ]] && CUR="$(tr -dc '0-9' < "$AUTO_FILE")"
+            if [[ -z "$CUR" || "$CUR" == "0" ]]; then
+                echo "Auto random wallpaper cycle: off"
+            else
+                echo "Auto random wallpaper cycle: every ${CUR} minutes"
+            fi
+            exit 0
+        fi
+        VAL="$2"
+        if [[ "$VAL" == "off" || "$VAL" == "0" ]]; then
+            MINS=0
+        elif [[ "$VAL" =~ ^[0-9]+$ ]]; then
+            MINS="$VAL"
+        else
+            echo "Error: interval must be a positive integer (minutes) or 'off'." >&2
+            exit 1
+        fi
+        mkdir -p "$(dirname "$AUTO_FILE")"
+        printf '%s\n' "$MINS" > "$AUTO_FILE"
+        quickshell ipc -c maclock call lock setAutoInterval "$MINS" >/dev/null 2>&1 || true
+        if [[ "$MINS" -eq 0 ]]; then
+            echo "Auto random wallpaper cycle disabled."
+        else
+            echo "Auto random wallpaper cycle set to every ${MINS} minutes."
+        fi
+        ;;
+    --reset|reset)
+        rm -f "$CUSTOM_FILE"
+        mkdir -p "$(dirname "$AUTO_FILE")"
+        printf '0\n' > "$AUTO_FILE"
+        quickshell ipc -c maclock call lock setAutoInterval 0 >/dev/null 2>&1 || true
+        quickshell ipc -c maclock call lock reloadWallpaper >/dev/null 2>&1 || true
+        echo "Lockscreen wallpaper reset to follow desktop (DMS) and auto-cycle disabled."
+        ;;
+    *)
+        TARGET="$(readlink -f "$1")"
+        if [[ ! -r "$TARGET" ]]; then
+            echo "Error: cannot read image: $1" >&2
+            exit 1
+        fi
+        mkdir -p "$(dirname "$CUSTOM_FILE")" "$(dirname "$SYMLINK_PATH")"
+        printf '%s\n' "$TARGET" > "$CUSTOM_FILE"
+        ln -sfn "$TARGET" "$SYMLINK_PATH"
+        quickshell ipc -c maclock call lock setWallpaper "$TARGET" >/dev/null 2>&1 || true
+        echo "Lockscreen wallpaper set to: $TARGET"
+        ;;
+esac

@@ -62,9 +62,11 @@ install_repo_packages() {
     github-cli
     go
     hyprland
-    hyprlock
     plymouth
     python
+    qt6-declarative
+    qt6-svg
+    qt6-wayland
     uv
     zed
   )
@@ -74,6 +76,10 @@ install_repo_packages() {
 
   if pacman -Si brave-bin >/dev/null 2>&1; then
     sudo pacman -S --needed --noconfirm brave-bin
+  fi
+
+  if pacman -Si quickshell >/dev/null 2>&1; then
+    sudo pacman -S --needed --noconfirm quickshell
   fi
 }
 
@@ -160,6 +166,10 @@ install_aur_packages() {
 
   if ! pacman -Q brave-bin >/dev/null 2>&1; then
     packages+=(brave-bin)
+  fi
+
+  if ! pacman -Q quickshell >/dev/null 2>&1; then
+    packages+=(quickshell)
   fi
 
   log "Installing AUR packages through ${AUR_HELPER}"
@@ -330,13 +340,8 @@ deploy_dotfiles() {
         if [[ -f "$config_item/app_storage.json" ]]; then
           cp -f "$config_item/app_storage.json" "$HOME/.config/Antigravity/app_storage.json"
         fi
-      elif [[ "$folder_name" == "niri" ]]; then
-        mkdir -p "$HOME/.config/niri/scripts"
-        if [[ -d "$config_item/scripts" ]]; then
-          cp -f "$config_item"/scripts/* "$HOME/.config/niri/scripts/"
-        fi
-      elif [[ "$folder_name" == "hypr" || "$folder_name" == "hypr-login" ]]; then
-        # Skip copying hypr/hypr-login folders here; they are handled in configure_hypr_login
+      elif [[ "$folder_name" == "hypr" || "$folder_name" == "hypr-login" || "$folder_name" == "quickshell" ]]; then
+        # Skip copying hypr/hypr-login/quickshell folders here; they are handled in configure_hypr_login
         continue
       else
         rm -rf "$HOME/.config/$folder_name"
@@ -345,13 +350,14 @@ deploy_dotfiles() {
     fi
   done
 
-  if [[ -d "$HOME/.config/niri/scripts" ]]; then
-    chmod +x "$HOME"/.config/niri/scripts/*
-  fi
+  # Clean up legacy Niri autostart if present from an older install
+  rm -f "$HOME/.config/fish/conf.d/niri-autostart.fish"
 
   if [[ -d "$HOME/.config/dms" ]]; then
     ln -sfn "$HOME/.config/dms" "$HOME/.config/DankMaterialShell"
   fi
+
+  deploy_maclock_assets
 
   # Replace hardcoded home paths /home/vishvaa with current $HOME in the copied configs and shell scripts
   log "Updating hardcoded path references to current user's home"
@@ -366,31 +372,30 @@ deploy_dotfiles() {
   done
 }
 
-configure_niri_hyprlock_startup() {
-  local niri_config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/niri"
-  local niri_config="$niri_config_dir/config.kdl"
-  local backup_config="$niri_config.before-hyprlogin"
-  local tmp_config
+deploy_maclock_assets() {
+  local src_dir="${SCRIPT_DIR}/dotfiles"
 
-  log "Ensuring Niri starts the hyprlock login screen"
-  mkdir -p "$niri_config_dir"
-
-  if [[ ! -f "$niri_config" ]]; then
-    printf '%s\n' \
-      '// Created by arch-dev-setup for TTY autologin with hyprlock.' \
-      'spawn-at-startup "hyprlock"' >"$niri_config"
-    return
+  if [[ -d "$src_dir/.config/quickshell/maclock" ]]; then
+    log "Deploying Quickshell maclock lockscreen..."
+    mkdir -p "$HOME/.config/quickshell"
+    rm -rf "$HOME/.config/quickshell/maclock"
+    cp -rP "$src_dir/.config/quickshell/maclock" "$HOME/.config/quickshell/maclock"
   fi
 
-  if grep -Eq '(^|[[:space:]])spawn-at-startup[[:space:]]+"hyprlock"|hyprlock' "$niri_config"; then
-    return
+  if [[ -f "$src_dir/.local/bin/maclock-wallpaper" ]]; then
+    mkdir -p "$HOME/.local/bin"
+    cp -f "$src_dir/.local/bin/maclock-wallpaper" "$HOME/.local/bin/maclock-wallpaper"
+    chmod +x "$HOME/.local/bin/maclock-wallpaper"
   fi
 
-  cp -n "$niri_config" "$backup_config"
-  tmp_config="$(mktemp)"
-  printf '%s\n\n' 'spawn-at-startup "hyprlock"' >"$tmp_config"
-  cat "$niri_config" >>"$tmp_config"
-  mv "$tmp_config" "$niri_config"
+  if [[ -d "$src_dir/.local/share/fonts/SF-Pro" ]]; then
+    log "Installing SF Pro fonts for maclock..."
+    mkdir -p "$HOME/.local/share/fonts/SF-Pro"
+    cp -f "$src_dir/.local/share/fonts/SF-Pro/"*.otf "$HOME/.local/share/fonts/SF-Pro/"
+    if command -v fc-cache >/dev/null 2>&1; then
+      fc-cache -f "$HOME/.local/share/fonts/SF-Pro" >/dev/null 2>&1 || true
+    fi
+  fi
 }
 
 remove_display_managers() {
@@ -419,17 +424,18 @@ remove_display_managers() {
 }
 
 configure_hypr_login() {
-  log "Configuring hypr-login style TTY autologin for Niri with hyprlock"
+  log "Configuring TTY1 autologin for Hyprland with Quickshell maclock"
 
-  log "Copying hyprland and hyprlock configurations..."
+  log "Copying Hyprland configurations..."
   local hypr_src_dir="${SCRIPT_DIR}/dotfiles/.config/hypr"
   local hypr_dest_dir="$HOME/.config/hypr"
   mkdir -p "$hypr_dest_dir"
-  for hypr_file in hyprland.conf hyprland.lua hyprlock.conf lock_avatar_square.png; do
+  for hypr_file in hyprland.conf hyprland.lua; do
     if [[ -f "$hypr_src_dir/$hypr_file" ]]; then
       cp -f "$hypr_src_dir/$hypr_file" "$hypr_dest_dir/$hypr_file"
     fi
   done
+  rm -f "$hypr_dest_dir/hyprlock.conf" "$hypr_dest_dir/lock_avatar_square.png"
   for hypr_subdir in dms scripts; do
     if [[ -d "$hypr_src_dir/$hypr_subdir" ]]; then
       rm -rf "$hypr_dest_dir/$hypr_subdir"
@@ -440,6 +446,14 @@ configure_hypr_login() {
     chmod +x "$hypr_dest_dir"/scripts/*
   fi
   find "$hypr_dest_dir" -type f -exec sed -i "s|/home/vishvaa|$HOME|g" {} + 2>/dev/null || true
+
+  deploy_maclock_assets
+
+  if [[ -f "${SCRIPT_DIR}/dotfiles/.config/fish/conf.d/hyprland-autostart.fish" ]]; then
+    mkdir -p "$HOME/.config/fish/conf.d"
+    rm -f "$HOME/.config/fish/conf.d/niri-autostart.fish"
+    cp -f "${SCRIPT_DIR}/dotfiles/.config/fish/conf.d/hyprland-autostart.fish" "$HOME/.config/fish/conf.d/hyprland-autostart.fish"
+  fi
 
   log "Creating lock screen avatar and wallpaper symlinks..."
   rm -f "$hypr_dest_dir/lock_avatar.png"
@@ -454,6 +468,11 @@ configure_hypr_login() {
   mkdir -p "$hypr_login_dest_dir"
   if [[ -f "$hypr_login_src_dir/install.conf" ]]; then
     cp -f "$hypr_login_src_dir/install.conf" "$hypr_login_dest_dir/install.conf"
+  fi
+
+  if systemctl --user list-unit-files dms.service >/dev/null 2>&1; then
+    log "Enabling dms.service (Dux Shell) for graphical-session.target..."
+    systemctl --user enable dms.service || true
   fi
 
   log "Configuring getty autologin on tty1..."
@@ -472,8 +491,6 @@ EOF
   log "Disabling display managers (SDDM, Greetd)..."
   sudo systemctl disable sddm.service || true
   sudo systemctl disable greetd.service || true
-
-  configure_niri_hyprlock_startup
 }
 
 configure_bluetooth_fix() {
@@ -524,14 +541,14 @@ Installed:
   - Brave Browser (default browser + global Chrome paths)
   - Ghostty (default terminal)
   - ZapFast (WhatsApp client)
-  - Hyprland, hyprlock, Plymouth, DKMS, and GitHub CLI
+  - Hyprland, Quickshell (maclock), Plymouth, DKMS, and GitHub CLI
 
 Configured:
-  - User configuration dotfiles deployed (including Hyprland, hyprlock, and dms)
+  - User configuration dotfiles deployed (including Hyprland, Quickshell maclock, SF Pro fonts, and dms)
   - Brave set as default browser and Chrome executable (/usr/local/bin/google-chrome)
   - Ghostty set as default terminal (TERMINAL=ghostty + xdg-terminals.list)
   - Conflicting display managers removed (if present)
-  - hypr-login style TTY1 autologin setup completed
+  - Hyprland TTY1 autologin + Quickshell maclock + dms.service setup completed
 
 Authenticate GitHub CLI with: gh auth login
 EOF
@@ -544,7 +561,7 @@ main() {
       dotfiles)
         deploy_dotfiles
         ;;
-      hyprlock)
+      maclock | hyprlock)
         remove_display_managers
         configure_hypr_login
         ;;

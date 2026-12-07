@@ -42,7 +42,7 @@ builds it with `makepkg`, and installs it before processing other AUR packages.
 
 Official repositories:
 
-- Python, `uv`, Go, Zed IDE, Ghostty, GitHub CLI, Hyprland, `hyprlock`,
+- Python, `uv`, Go, Zed IDE, Ghostty, GitHub CLI, Hyprland, `quickshell`,
   Plymouth, DKMS, and `base-devel`
 
 AUR / CachyOS:
@@ -72,9 +72,9 @@ repository instead of being built from AUR.
   or Zsh for NVM management commands because upstream NVM does not support Fish.
 - Re-running the script upgrades the system and skips packages already
   installed.
-- The TTY autologin setup starts Niri on tty1/tty2 and configures Niri to launch
-  hyprlock as the login-style lock screen. Existing Niri config is backed up to
-  `~/.config/niri/config.kdl.before-hyprlogin` before the startup line is added.
+- The TTY autologin setup starts Hyprland on tty1/tty2 (`~/.config/fish/conf.d/hyprland-autostart.fish`
+  -> `~/.config/hypr/scripts/hyprland-tty.fish`), locks immediately with the Quickshell
+  macOS-style lockscreen (`~/.config/quickshell/maclock/`), and enables `dms.service`.
 
 ## Backed-up Customizations
 
@@ -83,9 +83,11 @@ repository instead of being built from AUR.
   applied standalone anytime via `./system/bluetooth/install-btusb-fix.sh`.
 - **Dux Shell (`dux-shell` / `dms`)**: Settings, monitor layout, plugins, and
   `zen.css` under `dotfiles/.config/dms/`.
-- **Hyprland & Hyprlock**: `hyprland.conf`, `hyprland.lua`, `hyprlock.conf`,
+- **Hyprland & Quickshell Lockscreen (`maclock`)**: `hyprland.conf`, `hyprland.lua`,
   DMS-generated binds/colors/layout/windowrules (`dotfiles/.config/hypr/dms/`),
-  and helper scripts (`dotfiles/.config/hypr/scripts/`).
+  helper scripts (`dotfiles/.config/hypr/scripts/maclock.sh`), Quickshell lockscreen
+  (`dotfiles/.config/quickshell/maclock/`), `maclock-wallpaper` CLI (`dotfiles/.local/bin/maclock-wallpaper`),
+  and SF Pro fonts (`dotfiles/.local/share/fonts/SF-Pro/`).
 - **Plymouth theme**: `system/plymouth/spiderman-plymouth.tar.gz` and
   `system/plymouth/plymouthd.conf`.
 - **rEFInd dual-boot (`system/refind/configure-refind.sh`)**: Enables Windows

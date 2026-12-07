@@ -225,8 +225,8 @@ func executeSelected(repoRoot string, items []taskItem) {
 			err = runCommand(repoRoot, "bash", filepath.Join(repoRoot, "setup.sh"), "--only", "vscode")
 		case "dotfiles":
 			err = runCommand(repoRoot, "bash", filepath.Join(repoRoot, "setup.sh"), "--only", "dotfiles")
-		case "hyprlock":
-			err = runCommand(repoRoot, "bash", filepath.Join(repoRoot, "setup.sh"), "--only", "hyprlock")
+		case "maclock", "hyprlock":
+			err = runCommand(repoRoot, "bash", filepath.Join(repoRoot, "setup.sh"), "--only", "maclock")
 		case "plymouth":
 			theme := item.Options[item.OptionIdx]
 			err = runCommand(repoRoot, "bash", filepath.Join(repoRoot, "setup.sh"), "--only", "plymouth", theme)
@@ -268,9 +268,9 @@ func main() {
 			Selected:    true,
 		},
 		{
-			ID:          "hyprlock",
-			Title:       "Hyprlock Screen & TTY1 Autologin",
-			Description: "Install hyprlock.conf, avatar/wallpaper symlinks, and configure TTY1 autologin.",
+			ID:          "maclock",
+			Title:       "macOS Lockscreen (Quickshell) & TTY1 Autologin",
+			Description: "Install Quickshell maclock, SF Pro fonts, wallpaper CLI, and Hyprland TTY1 autologin.",
 			Selected:    true,
 		},
 		{

@@ -4,3 +4,6 @@
 
 hl.unbind("ALT + space")
 hl.bind("ALT + space", hl.dsp.exec_cmd("dms ipc call spotlight toggle"), { description = "Default Launcher: Toggle" })
+
+hl.unbind("ALT + SHIFT + L")
+hl.bind("ALT + SHIFT + L", hl.dsp.exec_cmd("/home/vishvaa/.config/hypr/scripts/maclock.sh"), { description = "Lock Screen: macOS Liquid Glass" })
